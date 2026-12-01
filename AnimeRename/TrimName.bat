@@ -41,17 +41,19 @@ foreach ($f in $files) {
         $new = $keep + $f.Extension
         if ($new -ceq $f.Name) { Write-Host "ALREADY OK: $($f.Name)"; continue }
         if (-not $realRun) {
-          Write-Host "WOULD GRAB: $($f.Name)"
-          Write-Host "WOULD NAME: $new"
-          continue
+            Write-Host "DRYRUN GRAB: $($f.Name)"
+            Write-Host "DRYRUN NEXT: $new"
+            continue
         }
         try {
             Rename-Item -LiteralPath $f.FullName -NewName $new -ErrorAction Stop
-            Write-Host "RENAMED: $($f.Name)  ->  $new"
+            Write-Host "RENAME GRAB: $($f.Name)"
+            Write-Host "RENAME NEXT: $new"
         } catch {
-            Write-Host "FAILED:  $($f.Name) : $($_.Exception.Message)"
+            Write-Host "FAILED: $($f.Name)"
+            Write-Host "REASON: $($_.Exception.Message)"
         }
     } else {
-        Write-Host "NO MATCH: $($f.Name)"
+        Write-Host "NO MATCH:    $($f.Name)"
     }
 }
