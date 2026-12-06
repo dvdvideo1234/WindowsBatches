@@ -91,11 +91,8 @@ for /d %%D in ("!gma_ext_base!\*") do (
               "!gma_ext_dest!\!gma_ext_wsid!\" /E /H /C /I /Y >nul 2>&1
         rd /s /q "!gma_ext_dest!\!gma_ext_wsid!\!gma_ext_wsid!"
     )
-    if !gma_ext_curr! GEQ 3 goto :DONE_GMA
   )
 )
-
-:DONE_GMA
 
 rem Get files count for BIN
 set "gma_ext_fext=bin"
@@ -121,11 +118,8 @@ for /d %%D in ("!gma_ext_base!\*") do (
               "!gma_ext_dest!\!gma_ext_wsid!\" /E /H /C /I /Y >nul 2>&1
         rd /s /q "!gma_ext_dest!\!gma_ext_wsid!\!gma_ext_wsid!"
     )
-    if !gma_ext_curr! GEQ 3 goto :DONE_BIN
   )
 )
-
-:DONE_BIN
 
 echo TBEGIN: %gma_ext_time% >> %gma_ext_logs%
 echo FINISH: %date% %time% >> %gma_ext_logs%
