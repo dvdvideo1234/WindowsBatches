@@ -10,3 +10,4 @@
 /SteamGames/GmodAddons/ExtractGMA/*.gma
 /SteamGames/GmodAddons/ExtractGMA/*.bin
 /SystemSupport/*.log
+*.bin
