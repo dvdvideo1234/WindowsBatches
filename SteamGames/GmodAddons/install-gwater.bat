@@ -12,6 +12,10 @@ set "gw2_wsid=3403736992"
 set "gmod_app=steamapps\common\GarrysMod"
 set "gmod_dir="
 
+rem PowerShell function which draws a progress bar on the current line
+rem   $n - done, $t - total (zero or less when unknown), $s - text after the bar
+set "ps_bar=function bar($n,$t,$s){ if($t -gt 0){ $p=[int][Math]::Floor(100*$n/$t); $h=[int][Math]::Floor($p/4); $s='['+'#'*$h+'-'*(25-$h)+'] '+$p+[char]37+' '+$s }; Write-Host -NoNewline ([string][char]13+$s.PadRight(75)) }"
+
 set "powershell_version="
 for /f "tokens=*" %%a in ('powershell -NoProfile -command $PSVersionTable.PSVersion.Major 2^>nul') do set "powershell_version=%%a"
 if not defined powershell_version goto old_powershell
@@ -76,9 +80,10 @@ if defined gw2_content (
   if errorlevel 1 goto install_failed
 )
 
-echo Installing...
 call :remove_addon
-xcopy "%gw2_tmp%\module" "%gmod_dir%" /e /i /y /q
+echo.
+echo Installing the binary module in "%gmod_dir%"
+call :copy_files "%gw2_tmp%\module" "%gmod_dir%"
 if errorlevel 1 (
   set "gw2_err=Copying failed. Is GMod still running?"
   goto install_failed
@@ -90,14 +95,10 @@ set "src_dir="
 pushd "%gw2_tmp%\source"
 for /d %%D in (*) do set "src_dir=%gw2_tmp%\source\%%~D"
 popd
-for %%F in (lua materials models resource sound data_static) do (
-  xcopy "%src_dir%\%%F" "%addon_dir%\%%F" /e /i /y /q
-  if errorlevel 1 (
-    set "gw2_err=Copying the addon content failed"
-    goto install_failed
-  )
-)
-if not exist "%addon_dir%\lua" (
+echo.
+echo Installing the addon content in "%addon_dir%"
+call :copy_files "%src_dir%" "%addon_dir%" "lua materials models resource sound data_static"
+if errorlevel 1 (
   set "gw2_err=Copying the addon content failed"
   goto install_failed
 )
@@ -108,7 +109,6 @@ rmdir /s /q "%gw2_tmp%"
 echo.
 echo Finished Install
 if defined gw2_content (
-  echo Addon content installed in "%addon_dir%"
   echo If you subscribe to the workshop version later, run this installer again.
 ) else (
   echo Addon content was not downloaded, because it is already installed.
@@ -128,7 +128,10 @@ exit /b 1
 rem ------------------------- UNINSTALL -------------------------
 :uninstall
 cls
-echo Uninstalling...
+echo Uninstalling from "%gmod_dir%"
+echo.
+set "rm_count=0"
+set "rm_failed="
 call :remove_addon
 for %%F in (
   "garrysmod\lua\bin\gmcl_gwater2_win32.dll"
@@ -152,10 +155,15 @@ for %%F in (
   "NvFlexReleaseD3D_x86.dll"
   "nvToolsExt32_1.dll"
   "nvToolsExt64_1.dll"
-) do if exist "%gmod_dir%\%%~F" del "%gmod_dir%\%%~F"
+) do call :delete_file "%gmod_dir%\%%~F"
 
 echo.
-echo Finished Uninstall
+if defined rm_failed (
+  echo Some files could not be deleted. Is GMod still running?
+  pause
+  exit /b 1
+)
+echo Finished Uninstall. Deleted files: %rm_count%
 pause
 exit /b 0
 
@@ -170,11 +178,46 @@ set "dl_url=%~1"
 set "dl_zip=%gw2_tmp%\%~2.zip"
 set "dl_dir=%gw2_tmp%\%~2"
 set "gw2_err=Download failed"
-powershell -NoProfile -command "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest $env:dl_url -UseBasicParsing -OutFile $env:dl_zip"
+powershell -NoProfile -command ^
+  "$ErrorActionPreference='Stop'; %ps_bar%;" ^
+  "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;" ^
+  "$response=[Net.WebRequest]::Create($env:dl_url).GetResponse(); $total=$response.ContentLength;" ^
+  "$in=$response.GetResponseStream(); $out=[IO.File]::Create($env:dl_zip);" ^
+  "$buffer=New-Object byte[] 65536; $done=0; $drawn=-1;" ^
+  "while(($count=$in.Read($buffer,0,$buffer.Length)) -gt 0){" ^
+  "  $out.Write($buffer,0,$count); $done+=$count; $mb=[Math]::Floor($done/104857.6)/10;" ^
+  "  if($mb -ne $drawn){ $drawn=$mb; bar $done $total ('{0:0.0} MB' -f $mb) }" ^
+  "};" ^
+  "$out.Close(); bar $done $total ('{0:0.0} MB' -f $mb); Write-Host '';" ^
+  "if($total -gt 0 -and $done -ne $total){ throw 'The download is incomplete' }"
 if errorlevel 1 exit /b 1
 if not exist "%dl_zip%" exit /b 1
 set "gw2_err=Decompressing failed"
+echo Decompressing...
 powershell -NoProfile -command "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($env:dl_zip, $env:dl_dir)"
+if errorlevel 1 exit /b 1
+exit /b 0
+
+rem Copy files with their folders. Show every file and a progress bar
+rem   %1 - source folder, %2 - target folder, %3 - subfolders to copy (default: all)
+:copy_files
+set "cp_src=%~1"
+set "cp_dst=%~2"
+set "cp_dirs=%~3"
+powershell -NoProfile -command ^
+  "$ErrorActionPreference='Stop'; %ps_bar%;" ^
+  "$src=$env:cp_src; $dirs=@($src);" ^
+  "if($env:cp_dirs){ $dirs=$env:cp_dirs.Split(' ') | ForEach-Object { Join-Path $src $_ } };" ^
+  "$files=@($dirs | ForEach-Object { [IO.Directory]::GetFiles($_,'*','AllDirectories') });" ^
+  "if($files.Count -eq 0){ throw 'No files to copy' };" ^
+  "$i=0; foreach($file in $files){" ^
+  "  $name=$file.Substring($src.Length+1); $target=Join-Path $env:cp_dst $name;" ^
+  "  Write-Host ([string][char]13+$name.PadRight(75));" ^
+  "  [void][IO.Directory]::CreateDirectory((Split-Path $target));" ^
+  "  [IO.File]::Copy($file,$target,$true);" ^
+  "  $i++; bar $i $files.Count ('{0} of {1} files' -f $i,$files.Count)" ^
+  "};" ^
+  "Write-Host ''"
 if errorlevel 1 exit /b 1
 exit /b 0
 
@@ -199,10 +242,32 @@ rem Remove a packaged copy of the addon, but never a source checkout
 :remove_addon
 if not exist "%addon_dir%\" exit /b 0
 call :is_source
-if errorlevel 1 (
-  rmdir /s /q "%addon_dir%"
-) else (
+if not errorlevel 1 (
   echo Keeping the source files in "%addon_dir%"
+  exit /b 0
+)
+echo Deleting the old addon content...
+pushd "%addon_dir%"
+for /r %%A in (*) do (
+  echo "%%A"
+  set /a "rm_count+=1" >nul
+)
+popd
+rmdir /s /q "%addon_dir%"
+if exist "%addon_dir%\" set "rm_failed=1"
+exit /b 0
+
+rem Delete a single file when it exists and show its path
+rem   %1 - full path of the file
+:delete_file
+if not exist "%~1" exit /b 0
+echo "%~1"
+del /q "%~1"
+if exist "%~1" (
+  echo   Could not delete this file
+  set "rm_failed=1"
+) else (
+  set /a "rm_count+=1" >nul
 )
 exit /b 0
 
