@@ -108,11 +108,12 @@ echo Press Crtl+C to terminate^^!
 echo Press a key if you do not want to wait^^!
 echo Npp Find --\h{1,}\n-- replace --\n-- in dos format before commit^^!
 echo Extracting repository source contents^^!
-if exist "!gmadNameLOG!" del "!gmadNameLOG!"
-if exist "!gmadNameGIT!" del "!gmadNameGIT!"
-if exist "!gmadRevDest!" rd /S /Q "!gmadRevDest!"
+if exist "!gmadNameLOG!" del "!gmadNameLOG!" >nul 2>&1
+if exist "!gmadNameGIT!" del "!gmadNameGIT!" >nul 2>&1
+if exist "!gmadRevDest!" rd /S /Q "!gmadRevDest!" >nul 2>&1
+if exist "!gmadRevPath!" del /s /q "*.patch" >nul 2>&1
 
-timeout 10
+timeout 100
 
 if exist "!gmadRevPath!\!gmadRevTools!\workshop\!gmadCopyEXC!" (
   echo Utilizing the local copy exclude^^!
