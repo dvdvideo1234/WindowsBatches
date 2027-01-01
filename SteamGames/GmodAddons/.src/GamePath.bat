@@ -15,7 +15,7 @@ if not defined gmadBinPath (
 
   echo Searching for game binary via addon^^!
 
-  for /L %%I in (1, 1, 4) do (
+  for /L %%I in (1, 1, 5) do (
 
     rem Swap the slashes for windows
     set "gmodLibPath=!gmodLibPath:/=\!"
